@@ -23,13 +23,13 @@ export function criarReserva(reservas, pedido, agora = new Date()) {
     return { status: 400, erro: 'Datas inválidas: use ISO 8601, ex.: 2026-12-01T14:00:00-03:00' };
   }
   if (fim <= inicio) return { status: 400, erro: 'O fim precisa ser depois do início' };
-  if (inicio < agora) return { status: 400, erro: 'A reserva não pode começar no passado' };
+  if (inicio <= agora) return { status: 400, erro: 'A reserva não pode começar no passado' };
 
   const conflito = reservas.some(
     (reserva) =>
       reserva.sala === pedido.sala &&
-      inicio < new Date(reserva.fim) &&
-      new Date(reserva.inicio) < fim,
+      inicio <= new Date(reserva.fim) &&
+      new Date(reserva.inicio) <= fim,
   );
   if (conflito) {
     return { status: 409, erro: 'Conflito de horário: a sala já está reservada nesse período' };
