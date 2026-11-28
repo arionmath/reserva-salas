@@ -1,9 +1,3 @@
-Sua revisão está muito boa. Os pontos levantados identificam problemas reais de especificação, principalmente inconsistências que poderiam levar a uma implementação aparentemente correta, mas incompatível com a regra de negócio.
-
-Minha recomendação é consolidar tudo em uma nova versão da SPEC, eliminando as definições pendentes e transformando as decisões em requisitos verificáveis.
-
-Abaixo está a versão que eu adotaria como SPEC-002 · Cancelar Reserva — pronta para implementação.
-
 # SPEC-002 · Cancelar Reserva
 
 - Situação: Em revisão
@@ -56,8 +50,6 @@ Não serão utilizados códigos como `A` ou `C`.
 ### 4.2. Criação de reservas
 
 Toda reserva criada deverá receber automaticamente:
-
-json
 
 ```json
 {
@@ -118,8 +110,6 @@ Parâmetro de rota:
 
 Corpo da requisição:
 
-json
-
 ```json
 {
   "motivo": "Professor precisou alterar o planejamento da aula."
@@ -131,21 +121,20 @@ json
 A API deverá verificar, nesta ordem:
 
 1. Se o identificador possui formato válido.
-2. Se o corpo da requisição contém JSON válido.
-3. Se o campo `motivo` foi informado e atende às regras de tamanho e conteúdo.
-4. Se a reserva existe.
-5. Se a reserva possui status `ativa`.
-6. Se o início da reserva permite o cancelamento, respeitando as 24 horas de antecedência.
+2. Se o `Content-Type` é `application/json` (parâmetros como `charset` são aceitos).
+3. Se o corpo da requisição contém JSON válido.
+4. Se o campo `motivo` foi informado e atende às regras de tamanho e conteúdo.
+5. Se a reserva existe.
+6. Se a reserva possui status `ativa`.
+7. Se o início da reserva permite o cancelamento, respeitando as 24 horas de antecedência.
 
 Nenhuma alteração deverá ocorrer caso alguma validação falhe.
 
 ### 6.3. Resposta de sucesso
 
-HTTP 200A resposta deverá conter o objeto completo da reserva atualizado, incluindo todos os campos originais (`id`, `sala`, `inicio`, `fim` e `responsavel`) e os campos de cancelamento.
+HTTP 200. A resposta deverá conter o objeto completo da reserva atualizado, incluindo todos os campos originais (`id`, `sala`, `inicio`, `fim` e `responsavel`) e os campos de cancelamento.
 
 Exemplo:
-
-json
 
 ```json
 {
@@ -164,26 +153,22 @@ O campo `canceladaEm` deverá representar o instante efetivo do cancelamento em 
 
 ### 6.4. Formato padronizado de erros
 
-Todas as respostas de erro deverão utilizar o seguinte formato:
-
-json
+Todas as respostas 4xx deverão usar o mesmo corpo genérico, sem detalhar o que falhou:
 
 ```json
 {
-  "erro": "CODIGO_DO_ERRO",
-  "mensagem": "Descrição do problema."
+  "erro": "Bad request: você fez algo errado. Ajuste e tente novamente"
 }
 ```
 
-| HTTP | Código | Situação |
-| --- | --- | --- |
-| 400 | `ID_INVALIDO` | Identificador ausente, malformado, zero ou negativo. |
-| 400 | `JSON_INVALIDO` | Corpo ausente ou JSON inválido. |
-| 400 | `MOTIVO_INVALIDO` | Motivo ausente, vazio ou com mais de 500 caracteres. |
-| 400 | `CONTENT_TYPE_INVALIDO` | Content-Type diferente de `application/json`. |
-| 404 | `RESERVA_NAO_ENCONTRADA` | Reserva inexistente. |
-| 409 | `RESERVA_NAO_ATIVA` | Reserva já cancelada ou com status diferente de `ativa`. |
-| 422 | `CANCELAMENTO_FORA_DO_PRAZO` | Reserva com menos de 24 horas de antecedência ou já iniciada. |
+O status HTTP continua indicando a categoria; o corpo não revela campo, valor, sala, data nem regra de negócio.
+
+| HTTP | Situação |
+| --- | --- |
+| 400 | Identificador inválido, JSON inválido, motivo inválido ou Content-Type inválido. |
+| 404 | Reserva inexistente. |
+| 409 | Reserva já cancelada ou com status diferente de `ativa`. |
+| 422 | Reserva com menos de 24 horas de antecedência ou já iniciada. |
 
 ## 7. Critérios de aceite
 
@@ -192,8 +177,6 @@ json
 Dado uma reserva com `id: 1`, `status: "ativa"` e início previsto para daqui a pelo menos 24 horas.
 
 Quando executar `PATCH /cancelar/1` com o corpo:
-
-json
 
 ```json
 {
@@ -209,19 +192,19 @@ Então:
 - Devo receber o objeto completo da reserva.
 - O status deverá ser `cancelada`.
 - O campo `motivo` deverá conter o texto informado.
-- O campo `canceladaEm` deverá conter uma data ISO 8601 válida.
+- O campo `canceladaEm` deverá ser o instante `agora` injetado, em ISO 8601.
 - Os campos originais da reserva deverão ser preservados.
 
 ### CA-02 · Cancelamento fora do prazo
 
-Dado uma reserva ativa com menos de 24 horas até o início.
+Dado uma reserva ativa com início futuro e menos de 24 horas até o início.
 
 Quando solicitar o cancelamento.
 
 Então:
 
 - Devo receber HTTP 422.
-- O erro deverá utilizar o código `CANCELAMENTO_FORA_DO_PRAZO`.
+- O corpo deverá ser a mensagem genérica de erro 4xx.
 - A reserva deverá permanecer inalterada.
 
 ### CA-03 · Limite exato de 24 horas
@@ -244,7 +227,7 @@ Quando solicitar o cancelamento.
 Então:
 
 - Devo receber HTTP 422.
-- O código deverá ser `CANCELAMENTO_FORA_DO_PRAZO`.
+- O corpo deverá ser a mensagem genérica de erro 4xx.
 - A reserva deverá permanecer inalterada.
 
 ### CA-05 · Consulta de reservas canceladas
@@ -269,7 +252,7 @@ Quando solicitar o cancelamento.
 Então:
 
 - Devo receber HTTP 404.
-- O código deverá ser `RESERVA_NAO_ENCONTRADA`.
+- O corpo deverá ser a mensagem genérica de erro 4xx.
 
 ### CA-07 · Reserva já cancelada
 
@@ -280,7 +263,7 @@ Quando solicitar novamente seu cancelamento.
 Então:
 
 - Devo receber HTTP 409.
-- O código deverá ser `RESERVA_NAO_ATIVA`.
+- O corpo deverá ser a mensagem genérica de erro 4xx.
 - O motivo e a data do cancelamento original deverão permanecer inalterados.
 
 ### CA-08 · Motivo inválido
@@ -292,7 +275,7 @@ Quando solicitar o cancelamento com motivo ausente, vazio, composto apenas por e
 Então:
 
 - Devo receber HTTP 400.
-- O código deverá ser `MOTIVO_INVALIDO`.
+- O corpo deverá ser a mensagem genérica de erro 4xx.
 - A reserva deverá permanecer inalterada.
 
 ### CA-09 · Liberação de horário após cancelamento
@@ -319,7 +302,7 @@ Quando solicitar o cancelamento.
 Então:
 
 - Devo receber HTTP 400.
-- O código deverá ser `ID_INVALIDO`.
+- O corpo deverá ser a mensagem genérica de erro 4xx.
 
 ### CA-11 · JSON inválido ou corpo ausente
 
@@ -330,7 +313,7 @@ Quando solicitar o cancelamento.
 Então:
 
 - Devo receber HTTP 400.
-- O código deverá ser `JSON_INVALIDO`.
+- O corpo deverá ser a mensagem genérica de erro 4xx.
 - A reserva deverá permanecer inalterada.
 
 ### CA-12 · Content-Type incorreto
@@ -342,7 +325,7 @@ Quando solicitar o cancelamento.
 Então:
 
 - Devo receber HTTP 400.
-- O código deverá ser `CONTENT_TYPE_INVALIDO`.
+- O corpo deverá ser a mensagem genérica de erro 4xx.
 
 ### CA-13 · Duas solicitações simultâneas
 
@@ -360,12 +343,14 @@ Então:
 
 Dado que existe uma reserva cancelada em determinada sala e horário.
 
-Quando consultar a disponibilidade ou solicitar outra reserva para um horário que se sobreponha ao da reserva cancelada.
+Quando solicitar outra reserva para um horário que se sobreponha ao da reserva cancelada.
 
 Então:
 
 - A reserva cancelada não deverá gerar conflito.
 - O horário deverá ser considerado disponível, desde que não existam outras reservas ativas conflitantes.
+
+> **Dependência:** CA-09 e CA-14 só podem ser provados depois do CA-2 da SPEC-001 (conflito de horário), ainda não implementado. Sem o conflito, o teste de liberação passa mesmo sem ignorar reservas canceladas.
 
 ## 8. Requisitos técnicos
 
@@ -382,16 +367,14 @@ Isso garante testes determinísticos, principalmente nos limites de exatamente 2
 ### 8.2. Datas
 
 - Utilizar ISO 8601.
-- Preservar o fuso horário dos dados originais da reserva.
 - Comparar instantes absolutos.
-- Aceitar datas com `Z` ou offset explícito.
+- Aceitar datas com `Z` ou offset explícito na entrada.
 - Registrar `canceladaEm` utilizando o mesmo instante de referência injetado.
+- A criação de reservas continua normalizando `inicio` e `fim` para UTC (`Z`); esta SPEC não altera esse comportamento.
 
 ### 8.3. Liberação de horários
 
 O mecanismo de validação de conflitos do `criarReserva` deverá considerar exclusivamente reservas com:
-
-json
 
 ```json
 {
@@ -468,35 +451,13 @@ A listagem `GET /reservas` continuará retornando todas as reservas, independent
 
 A SPEC será considerada implementada quando:
 
-- [ ]Todas as reservas novas receberem status `ativa`.
-- [ ]O cancelamento respeitar a antecedência mínima de 24 horas.
-- [ ]Os erros retornarem os códigos HTTP e corpos padronizados.
-- [ ]A resposta de sucesso retornar a reserva completa.
-- [ ]O cancelamento preservar o histórico.
-- [ ]O cancelamento liberar o horário para novas reservas.
-- [ ]Os testes utilizarem o relógio injetado.
-- [ ]Os testes de concorrência garantirem apenas um cancelamento efetivo.
-- [ ]Todos os cenários mínimos de testes forem aprovados.
+- [ ] Todas as reservas novas receberem status `ativa`.
+- [ ] O cancelamento respeitar a antecedência mínima de 24 horas.
+- [ ] Os erros retornarem os códigos HTTP corretos e o corpo genérico de erro 4xx.
+- [ ] A resposta de sucesso retornar a reserva completa.
+- [ ] O cancelamento preservar o histórico.
+- [ ] O cancelamento liberar o horário para novas reservas.
+- [ ] Os testes utilizarem o relógio injetado.
+- [ ] Os testes de concorrência garantirem apenas um cancelamento efetivo.
+- [ ] Todos os cenários mínimos de testes forem aprovados.
 
-## Avaliação final
-
-Com essas alterações, os bloqueios apontados ficam resolvidos:
-
-| Problema identificado | Decisão adotada |
-| --- | --- |
-| Enum contraditório | Padronizado em `ativa` / `cancelada`. |
-| Reserva nasce sem status | Criação obrigatoriamente define `ativa`. |
-| Resposta incompleta | Retorna objeto completo. |
-| Horário não liberado | `criarReserva` ignora canceladas. |
-| Relógio não determinístico | Utiliza `agora` injetado. |
-| Erros sem contrato | Todos possuem formato padronizado. |
-| Limite do motivo indefinido | Definido em 500 caracteres. |
-| Reserva iniciada exatamente agora | Cancelamento proibido. |
-| Concorrência ambígua | Uma resposta 200 e outra 409. |
-| Rastreabilidade ambígua | Motivo e data, sem identificação do usuário. |
-| Filtro de canceladas indefinido | Listagem retorna todas as reservas. |
-| Liberação de horário ausente | Critérios CA-09 e CA-14. |
-
-Minha avaliação: 9,5/10 como especificação funcional.
-
-Um cuidado antes de aprovar: confirme que o mecanismo de injeção de horário realmente é compartilhado entre `criarApp` e `criarReserva`, e que o formato atual dos identificadores é compatível com inteiro positivo. Esses são pontos de integração com o código existente, não decisões que precisam permanecer pendentes na SPEC.

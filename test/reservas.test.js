@@ -54,4 +54,44 @@ test('CA-3: reserva que começa exatamente agora é aceita', () => {
   assert.equal(r.status, 201);
 });
 
-// Lab 3: escreva aqui os testes do CA-2 ANTES de mexer em src/reservas.js.
+test('CA-2: conflito de horário na mesma sala devolve 409; encostado e outra sala não conflitam', () => {
+  const existentes = [
+    {
+      id: 1,
+      sala: 'lab-1',
+      inicio: new Date('2026-12-01T14:00:00-03:00').toISOString(),
+      fim: new Date('2026-12-01T16:00:00-03:00').toISOString(),
+      responsavel: 'prof.ana',
+    },
+  ];
+  const outro = { responsavel: 'prof.bruno' };
+
+  const sobreposto = criarReserva(
+    existentes,
+    pedido({ ...outro, inicio: '2026-12-01T15:00:00-03:00', fim: '2026-12-01T17:00:00-03:00' }),
+    AGORA,
+  );
+  assert.equal(sobreposto.status, 409);
+  assert.match(sobreposto.erro, /conflito/i);
+
+  const contido = criarReserva(
+    existentes,
+    pedido({ ...outro, inicio: '2026-12-01T14:30:00-03:00', fim: '2026-12-01T15:30:00-03:00' }),
+    AGORA,
+  );
+  assert.equal(contido.status, 409);
+
+  const encostado = criarReserva(
+    existentes,
+    pedido({ ...outro, inicio: '2026-12-01T16:00:00-03:00', fim: '2026-12-01T18:00:00-03:00' }),
+    AGORA,
+  );
+  assert.equal(encostado.status, 201);
+
+  const outraSala = criarReserva(
+    existentes,
+    pedido({ ...outro, sala: 'lab-2', inicio: '2026-12-01T15:00:00-03:00', fim: '2026-12-01T17:00:00-03:00' }),
+    AGORA,
+  );
+  assert.equal(outraSala.status, 201);
+});
